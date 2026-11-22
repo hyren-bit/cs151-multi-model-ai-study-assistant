@@ -57,7 +57,7 @@ public class LLMResponse {
     public long getResponseTimeMs() { 
         return responseTimeMs; 
     }
-    
+
     public String getErrorMessage() { 
         return errorMessage; 
     }
