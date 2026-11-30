@@ -1,17 +1,21 @@
 package Shared;
 import Client.OllamaClient;
-import Model.*;
-import Controller.*;
+import Model.Model;
+import Controller.controller;
 import Strategy.GemmaStrategy;
 import Strategy.LLMStrategy;
 import Strategy.LlamaStrategy;
 import Strategy.QwenStrategy;
-import View.*;
+import View.View;
 
 import java.util.ArrayList;
+import javax.swing.SwingUtilities;
 
 public class Driver {
-    public void main(String[] args) {
+    public static void main(String[] args) {
+        
+        SwingUtilities.invokeLater(() -> {
+            
         OllamaClient ollamaClient = new OllamaClient();
         ArrayList<LLMStrategy> strategies = new ArrayList<>();
 
@@ -29,5 +33,6 @@ public class Driver {
         View view = new View(modelName1, modelName2, modelName3);
         Model model = new Model();
         Controller controller = new Controller(model, view, strategies);
+        }); // SwingUtilities
     } // main()
 } // Driver
