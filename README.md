@@ -2,24 +2,6 @@
 
 A Java Swing desktop application that sends the same prompt to three locally hosted language models (Llama, Gemma, and Qwen) through Ollama and displays their responses independently.
 
-> **Project note:** This README is written for the team's current project structure on the `dev` branch. Confirm the application's entry point and behavior against the final integrated code before delivery.
-
-## Contents
-- [Features](#features)
-- [Architecture](#architecture)
-- [Prerequisites](#prerequisites)
-- [1-clone-the-repository](#1-clone-the-repository)
-- [2-install-java-24](#2-install-java-24)
-- [3-install-ollama](#3-install-ollama)
-- [4-download-the-models](#4-download-the-models)
-- [5-open-the-project-and-resolve-dependencies](#5-open-the-project-and-resolve-dependencies)
-- [6-build-the-project](#6-build-the-project)
-- [7-run-the-application](#7-run-the-application)
-- [8-test-ollama-independently](#8-test-ollama-independently)
-- [Troubleshooting](#troubleshooting)
-- [Project structure](#project-structure)
-- [Dependencies](#dependencies)
-
 ## Features
 - Submits one prompt to three local LLMs.
 - Displays each model's response and state independently.
