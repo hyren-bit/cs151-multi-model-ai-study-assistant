@@ -6,6 +6,7 @@ import Strategy.LLMStrategy;
 import View.View;
 
 import java.util.ArrayList;
+import javax.swing.SwingUtilities;
 
 public class Controller {
     private Model model;
@@ -32,7 +33,7 @@ public class Controller {
         if (view != null) {
             question = view.getUserPrompt();
         }
-        
+
         if (question == null || question.trim().equals("")) {
             return;
         }
@@ -50,7 +51,9 @@ public class Controller {
 
             strategy.generate(question).thenAccept(response -> {
                 if (response != null) {
-                    model.updateResponse(displayName, response);
+                    SwingUtilities.invokeLater(() -> {
+                        model.updateResponse(displayName, response);
+                    });
                 }
             });
         }
