@@ -61,4 +61,20 @@ public class LLMResponse {
     public String getErrorMessage() { 
         return errorMessage; 
     }
+
+    public boolean isSuccess() {
+        return getStatus() == ResponseState.SUCCESS;
+    }
+
+    public boolean isFailed() {
+        return getStatus() == ResponseState.FAILED;
+    }
+
+    public boolean isTimeout() {
+        return getStatus() == ResponseState.TIMEOUT;
+    }
+
+    public boolean isInvalidResponse() {
+        return getStatus() == ResponseState.INVALID_RESPONSE;
+    }
 }
