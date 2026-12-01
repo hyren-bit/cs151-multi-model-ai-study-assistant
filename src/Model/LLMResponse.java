@@ -3,11 +3,11 @@ package Model;
 import Shared.ResponseState;
 
 public class LLMResponse {
-    private String modelName;
-    private String text;
-    private ResponseState status;
-    private long responseTimeMs;
-    private String errorMessage;
+    private final String modelName;
+    private final String text;
+    private final ResponseState status;
+    private final long responseTimeMs;
+    private final String errorMessage;
 
     public LLMResponse(String modelName, String text, ResponseState status, long responseTimeMs, String errorMessage) {
         this.modelName = modelName;
@@ -29,7 +29,7 @@ public class LLMResponse {
     }
 
     public static LLMResponse success(String modelName, String text, long responseTimeMs) {
-        if (text == null || text.trim().equals("")) {
+        if (text == null || text.trim().isEmpty()) {
             return new LLMResponse(modelName, "Invalid response.", ResponseState.INVALID_RESPONSE, responseTimeMs, "Empty response");
         }
         return new LLMResponse(modelName, text, ResponseState.SUCCESS, responseTimeMs, "");
@@ -60,5 +60,21 @@ public class LLMResponse {
 
     public String getErrorMessage() { 
         return errorMessage; 
+    }
+
+    public boolean isSuccess() {
+        return getStatus() == ResponseState.SUCCESS;
+    }
+
+    public boolean isFailed() {
+        return getStatus() == ResponseState.FAILED;
+    }
+
+    public boolean isTimeout() {
+        return getStatus() == ResponseState.TIMEOUT;
+    }
+
+    public boolean isInvalidResponse() {
+        return getStatus() == ResponseState.INVALID_RESPONSE;
     }
 }

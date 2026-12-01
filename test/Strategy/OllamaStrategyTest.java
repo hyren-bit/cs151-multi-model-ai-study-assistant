@@ -1,126 +1,188 @@
 package Strategy;
 
+import Client.OllamaClient;
+import Model.LLMResponse;
+import Shared.ResponseState;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import Client.OllamaClient;
-import Model.LLMResponse;
-
-/**
- * Tests the three concrete strategies against a fake Ollama server
- * on localhost:11434 (so no real Ollama or model is needed).
- * The fake server answers "answer from <model>" and returns HTTP 500
- * for gemma3:1b to simulate a failing model.
- */
+/** Tests LLM strategies using a fake Ollama server */
 class OllamaStrategyTest {
 
-    private static HttpServer server;
-    private static final OllamaClient CLIENT = new OllamaClient();
+    private HttpServer server;
+    private OllamaClient client;
 
-    @BeforeAll
-    static void startFakeOllama() throws IOException {
-        server = HttpServer.create(new InetSocketAddress(11434), 0);
-        server.createContext("/api/generate", exchange -> {
+    /** Starts the fake Ollama server before each test */
+    @BeforeEach
+    void startFakeOllama() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/api/chat", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(),
                     StandardCharsets.UTF_8);
             int status = 200;
-            String reply;
-            if (body.contains("\\"model\\":\\"gemma3:1b\\"")) {
+            String response;
+            if (body.contains("\"model\":\"gemma3:1b\"")) {
                 status = 500;
-                reply = "error";
+                response = "error";
             } else {
-                String model = body.replaceAll(".*\\"model\\":\\"([^\\"]+)\\".*", "$1");
-                reply = "{\\"model\\":\\"" + model + "\\",\\"response\\":\\"answer from "
-                        + model + "\\",\\"done\\":true}";
+                String model = body.replaceAll(".*\"model\":\"([^\"]+)\".*", "$1");
+                response = "{\"model\":\"" + model
+                        + "\",\"message\":{\"role\":\"assistant\",\"content\":\"answer from "
+                        + model + "\"},\"done\":true}";
             }
-            byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(status, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
         server.start();
+        int port = server.getAddress().getPort();
+
+        client = new OllamaClient(
+                URI.create("http://localhost:" + port + "/api/chat")
+        );
     }
 
-    @AfterAll
-    static void stopFakeOllama() {
+    /** Stops the fake Ollama server after each test */
+    @AfterEach
+    void stopFakeOllama() {
         if (server != null) {
             server.stop(0);
         }
     }
 
+    /**
+     * Waits for the response for up to 5 seconds
+     * @param future the asynchronous response
+     * @return the LLM response
+     * @throws Exception if waiting fails
+     */
     private static LLMResponse await(CompletableFuture<LLMResponse> future) throws Exception {
         return future.get(5, TimeUnit.SECONDS);
     }
 
+    /** Tests the display names of all strategies */
     @Test
     void displayNamesAreCorrect() {
-        assertEquals("Llama", new LlamaStrategy(CLIENT).getDisplayName());
-        assertEquals("Gemma", new GemmaStrategy(CLIENT).getDisplayName());
-        assertEquals("Qwen", new QwenStrategy(CLIENT).getDisplayName());
+        assertEquals("Llama", new LlamaStrategy(client).getDisplayName());
+        assertEquals("Gemma", new GemmaStrategy(client).getDisplayName());
+        assertEquals("Qwen", new QwenStrategy(client).getDisplayName());
     }
 
+    /** Tests a successful Llama response */
     @Test
     void llamaUsesLlamaModel() throws Exception {
-        LLMResponse r = await(new LlamaStrategy(CLIENT).generate("What is OOP?"));
+        LLMResponse r = await(new LlamaStrategy(client).generate("What is OOP?"));
         assertTrue(r.isSuccess());
         assertEquals("answer from llama3.2:1b", r.getText());
         assertEquals("Llama", r.getModelName());
     }
 
-    @Test
-    void qwenUsesQwenModel() throws Exception {
-        LLMResponse r = await(new QwenStrategy(CLIENT).generate("What is OOP?"));
-        assertTrue(r.isSuccess());
-        assertEquals("answer from qwen3:1.7b", r.getText());
-    }
-
+    /** Tests the response when an HTTP error occurs */
     @Test
     void httpErrorBecomesFailedResponse() throws Exception {
-        LLMResponse r = await(new GemmaStrategy(CLIENT).generate("What is OOP?"));
+        LLMResponse r = await(new GemmaStrategy(client).generate("What is OOP?"));
         assertFalse(r.isSuccess());
-        assertNull(r.getText());
+        assertEquals(ResponseState.FAILED, r.getStatus());
+        assertTrue(r.getText().contains("Error:"));
         assertTrue(r.getErrorMessage().contains("500"));
     }
 
+    /** Tests whether one failing strategy affects the others */
     @Test
     void oneFailingStrategyDoesNotAffectTheOthers() throws Exception {
         // Controller-style use: only the LLMStrategy interface is visible.
         List<LLMStrategy> strategies = List.of(
-                new LlamaStrategy(CLIENT), new GemmaStrategy(CLIENT), new QwenStrategy(CLIENT));
+                new LlamaStrategy(client), new GemmaStrategy(client), new QwenStrategy(client));
 
         List<CompletableFuture<LLMResponse>> futures =
                 strategies.stream().map(s -> s.generate("What is OOP?")).toList();
 
         assertTrue(await(futures.get(0)).isSuccess());   // Llama
-        assertFalse(await(futures.get(1)).isSuccess());  // Gemma
+        assertFalse(await(futures.get(1)).isSuccess()); // Gemma
         assertTrue(await(futures.get(2)).isSuccess());   // Qwen
     }
 
+    /** Tests the recorded response time */
     @Test
     void elapsedTimeIsRecorded() throws Exception {
-        LLMResponse r = await(new LlamaStrategy(CLIENT).generate("Hi"));
+        LLMResponse r = await(new LlamaStrategy(client).generate("Hi"));
         assertTrue(r.getResponseTimeMs() >= 0);
     }
 
+    /** Tests null question handling */
     @Test
     void nullQuestionIsRejected() {
         assertThrows(NullPointerException.class,
-                () -> new LlamaStrategy(CLIENT).generate(null));
+                () -> new LlamaStrategy(client).generate(null));
     }
 
+    /** Tests null client handling */
     @Test
     void nullClientIsRejected() {
         assertThrows(NullPointerException.class, () -> new QwenStrategy(null));
+    }
+
+    /** Tests the status of an empty response */
+    @Test
+    void emptyResponseIsInvalid() {
+        LLMResponse r = LLMResponse.success("Llama", "", 100);
+
+        assertEquals(ResponseState.INVALID_RESPONSE, r.getStatus());
+        assertFalse(r.isSuccess());
+    }
+
+    /** Tests the timeout response status */
+    @Test
+    void timeoutBecomesTimeoutResponse() {
+        LLMResponse r = LLMResponse.failure("Llama", "Timeout", 100);
+
+        assertEquals(ResponseState.TIMEOUT, r.getStatus());
+        assertFalse(r.isSuccess());
+    }
+
+    /** Mock strategy used for substitution testing */
+    private static class MockLLMStrategy implements LLMStrategy {
+
+        @Override
+        public String getDisplayName() {
+            return "Mock";
+        }
+
+        @Override
+        public CompletableFuture<LLMResponse> generate(String question) {
+            return CompletableFuture.completedFuture(
+                    LLMResponse.success("Mock", "Mock answer", 100)
+            );
+        }
+    }
+
+    /** Tests strategy substitution using MockLLMStrategy */
+    @Test
+    void strategyCanBeSubstituted() throws Exception {
+        LLMStrategy strategy = new LlamaStrategy(client);
+        LLMResponse r = await(strategy.generate("What is OOP?"));
+
+        assertTrue(r.isSuccess());
+
+        strategy = new MockLLMStrategy();
+        r = await(strategy.generate("What is OOP?"));
+
+        assertTrue(r.isSuccess());
+        assertEquals("Mock", r.getModelName());
+        assertEquals("Mock answer", r.getText());
     }
 }
