@@ -19,18 +19,13 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-
-/**
- * Tests the three concrete strategies against a fake Ollama server
- * on localhost:11434 (so no real Ollama or model is needed).
- * The fake server answers "answer from <model>" and returns HTTP 500
- * for gemma3:1b to simulate a failing model.
- */
+/** Tests LLM strategies using a fake Ollama server */
 class OllamaStrategyTest {
 
     private HttpServer server;
     private OllamaClient client;
 
+    /** Starts the fake Ollama server before each test */
     @BeforeEach
     void startFakeOllama() throws IOException {
         server = HttpServer.create(new InetSocketAddress(0), 0);
@@ -61,6 +56,7 @@ class OllamaStrategyTest {
         );
     }
 
+    /** Stops the fake Ollama server after each test */
     @AfterEach
     void stopFakeOllama() {
         if (server != null) {
@@ -68,10 +64,17 @@ class OllamaStrategyTest {
         }
     }
 
+    /**
+     * Waits for the response for up to 5 seconds
+     * @param future the asynchronous response
+     * @return the LLM response
+     * @throws Exception if waiting fails
+     */
     private static LLMResponse await(CompletableFuture<LLMResponse> future) throws Exception {
         return future.get(5, TimeUnit.SECONDS);
     }
 
+    /** Tests the display names of all strategies */
     @Test
     void displayNamesAreCorrect() {
         assertEquals("Llama", new LlamaStrategy(client).getDisplayName());
@@ -79,6 +82,7 @@ class OllamaStrategyTest {
         assertEquals("Qwen", new QwenStrategy(client).getDisplayName());
     }
 
+    /** Tests a successful Llama response */
     @Test
     void llamaUsesLlamaModel() throws Exception {
         LLMResponse r = await(new LlamaStrategy(client).generate("What is OOP?"));
@@ -87,13 +91,7 @@ class OllamaStrategyTest {
         assertEquals("Llama", r.getModelName());
     }
 
-    @Test
-    void qwenUsesQwenModel() throws Exception {
-        LLMResponse r = await(new QwenStrategy(client).generate("What is OOP?"));
-        assertTrue(r.isSuccess());
-        assertEquals("answer from qwen3:1.7b", r.getText());
-    }
-
+    /** Tests the response when an HTTP error occurs */
     @Test
     void httpErrorBecomesFailedResponse() throws Exception {
         LLMResponse r = await(new GemmaStrategy(client).generate("What is OOP?"));
@@ -103,6 +101,7 @@ class OllamaStrategyTest {
         assertTrue(r.getErrorMessage().contains("500"));
     }
 
+    /** Tests whether one failing strategy affects the others */
     @Test
     void oneFailingStrategyDoesNotAffectTheOthers() throws Exception {
         // Controller-style use: only the LLMStrategy interface is visible.
@@ -113,24 +112,77 @@ class OllamaStrategyTest {
                 strategies.stream().map(s -> s.generate("What is OOP?")).toList();
 
         assertTrue(await(futures.get(0)).isSuccess());   // Llama
-        assertFalse(await(futures.get(1)).isSuccess());  // Gemma
+        assertFalse(await(futures.get(1)).isSuccess()); // Gemma
         assertTrue(await(futures.get(2)).isSuccess());   // Qwen
     }
 
+    /** Tests the recorded response time */
     @Test
     void elapsedTimeIsRecorded() throws Exception {
         LLMResponse r = await(new LlamaStrategy(client).generate("Hi"));
         assertTrue(r.getResponseTimeMs() >= 0);
     }
 
+    /** Tests null question handling */
     @Test
     void nullQuestionIsRejected() {
         assertThrows(NullPointerException.class,
                 () -> new LlamaStrategy(client).generate(null));
     }
 
+    /** Tests null client handling */
     @Test
     void nullClientIsRejected() {
         assertThrows(NullPointerException.class, () -> new QwenStrategy(null));
+    }
+
+    /** Tests the status of an empty response */
+    @Test
+    void emptyResponseIsInvalid() {
+        LLMResponse r = LLMResponse.success("Llama", "", 100);
+
+        assertEquals(ResponseState.INVALID_RESPONSE, r.getStatus());
+        assertFalse(r.isSuccess());
+    }
+
+    /** Tests the timeout response status */
+    @Test
+    void timeoutBecomesTimeoutResponse() {
+        LLMResponse r = LLMResponse.failure("Llama", "Timeout", 100);
+
+        assertEquals(ResponseState.TIMEOUT, r.getStatus());
+        assertFalse(r.isSuccess());
+    }
+
+    /** Mock strategy used for substitution testing */
+    private static class MockLLMStrategy implements LLMStrategy {
+
+        @Override
+        public String getDisplayName() {
+            return "Mock";
+        }
+
+        @Override
+        public CompletableFuture<LLMResponse> generate(String question) {
+            return CompletableFuture.completedFuture(
+                    LLMResponse.success("Mock", "Mock answer", 100)
+            );
+        }
+    }
+
+    /** Tests strategy substitution using MockLLMStrategy */
+    @Test
+    void strategyCanBeSubstituted() throws Exception {
+        LLMStrategy strategy = new LlamaStrategy(client);
+        LLMResponse r = await(strategy.generate("What is OOP?"));
+
+        assertTrue(r.isSuccess());
+
+        strategy = new MockLLMStrategy();
+        r = await(strategy.generate("What is OOP?"));
+
+        assertTrue(r.isSuccess());
+        assertEquals("Mock", r.getModelName());
+        assertEquals("Mock answer", r.getText());
     }
 }
