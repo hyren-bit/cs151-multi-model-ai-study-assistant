@@ -20,7 +20,6 @@ public class Driver {
             OllamaClient ollamaClient = new OllamaClient();
             ArrayList<LLMStrategy> strategies = new ArrayList<>();
 
-<<<<<<< HEAD
             // create strategies for the three LLMs
             String modelName1 = "Llama";
             strategies.add(new LlamaStrategy(ollamaClient));
@@ -38,11 +37,3 @@ public class Driver {
         });
     } //main()
 } //Driver
-=======
-        // create the view, model and controller
-        View view = new View(modelName1, modelName2, modelName3);
-        Model model = new Model();
-        Controller controller = new Controller(model, view, strategies);
-    } // main()
-} // Driver
->>>>>>> origin/dev
