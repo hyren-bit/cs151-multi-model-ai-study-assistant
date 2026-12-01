@@ -2,7 +2,7 @@ package Strategy;
 
 import Client.OllamaClient;
 
-/** Concrete Strategy that asks the llama3.2:1b model through OllamaClient. */
+/** Concrete Strategy that asks the llama3.2:1b model through OllamaClient */
 public class LlamaStrategy extends OllamaStrategy {
 
     private static final String MODEL_NAME = "llama3.2:1b";

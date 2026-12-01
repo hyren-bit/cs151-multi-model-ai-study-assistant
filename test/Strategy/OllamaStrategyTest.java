@@ -1,16 +1,11 @@
 package Strategy;
 
-import Client.OllamaClient;
-import Model.LLMResponse;
-import Shared.ResponseState;
-
 import static org.junit.jupiter.api.Assertions.*;
-
-import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -18,6 +13,10 @@ import java.net.URI;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+
+import Client.OllamaClient;
+import Model.LLMResponse;
+import Shared.ResponseState;
 
 /** Tests LLM strategies using a fake Ollama server */
 class OllamaStrategyTest {
@@ -34,7 +33,9 @@ class OllamaStrategyTest {
                     StandardCharsets.UTF_8);
             int status = 200;
             String response;
-            if (body.contains("\"model\":\"gemma3:1b\"")) {
+            if (body.contains("\"content\":\"empty response\"")) {
+                response = "{\"message\":{\"content\":\"\"}}";
+            } else if (body.contains("\"model\":\"gemma3:1b\"")) {
                 status = 500;
                 response = "error";
             } else {
@@ -136,22 +137,48 @@ class OllamaStrategyTest {
         assertThrows(NullPointerException.class, () -> new QwenStrategy(null));
     }
 
-    /** Tests the status of an empty response */
+    /** Tests the response when Ollama returns empty content */
     @Test
-    void emptyResponseIsInvalid() {
-        LLMResponse r = LLMResponse.success("Llama", "", 100);
+    void emptyResponseIsInvalid() throws Exception {
+        LLMResponse r = await(new GemmaStrategy(client).generate("empty response"));
 
         assertEquals(ResponseState.INVALID_RESPONSE, r.getStatus());
+        assertTrue(r.isInvalidResponse());
         assertFalse(r.isSuccess());
     }
 
-    /** Tests the timeout response status */
+    /** Tests the response when a request exceeds the timeout */
     @Test
-    void timeoutBecomesTimeoutResponse() {
-        LLMResponse r = LLMResponse.failure("Llama", "Timeout", 100);
+    void timeoutBecomesTimeoutResponse() throws Exception {
 
-        assertEquals(ResponseState.TIMEOUT, r.getStatus());
-        assertFalse(r.isSuccess());
+        OllamaClient slowClient = new OllamaClient() {
+            @Override
+            public CompletableFuture<String> generate(
+                    String modelName, String prompt) {
+
+                return CompletableFuture.supplyAsync(
+                        () -> "Delayed answer",
+                        CompletableFuture.delayedExecutor(
+                                500, TimeUnit.MILLISECONDS)
+                );
+            }
+        };
+
+        LLMStrategy strategy = new OllamaStrategy(
+                slowClient, "Llama", "llama3.2:1b") {
+
+            @Override
+            protected long getTimeoutMs() {
+                return 100;
+            }
+        };
+
+        LLMResponse response = await(
+                strategy.generate("What is OOP?"));
+
+        assertEquals(ResponseState.TIMEOUT, response.getStatus());
+        assertTrue(response.isTimeout());
+        assertFalse(response.isSuccess());
     }
 
     /** Mock strategy used for substitution testing */

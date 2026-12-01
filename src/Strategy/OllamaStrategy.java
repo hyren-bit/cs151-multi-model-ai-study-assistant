@@ -3,9 +3,12 @@ package Strategy;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import Client.OllamaClient;
 import Model.LLMResponse;
+import Shared.ResponseState;
 
 /**
  * Shared behavior of the concrete strategies: delegate HTTP communication
@@ -21,6 +24,7 @@ public abstract class OllamaStrategy implements LLMStrategy {
     private final OllamaClient client;
     private final String displayName;
     private final String modelName;
+    private static final long TIMEOUT_MS = 120_000;
 
     protected OllamaStrategy(OllamaClient client, String displayName, String modelName) {
         this.client = Objects.requireNonNull(client, "client");
@@ -32,6 +36,7 @@ public abstract class OllamaStrategy implements LLMStrategy {
     public String getDisplayName() {
         return displayName;
     }
+    protected long getTimeoutMs() { return TIMEOUT_MS; }
 
     /**
      * @param question the user's question; must not be null
@@ -43,11 +48,29 @@ public abstract class OllamaStrategy implements LLMStrategy {
         long start = System.currentTimeMillis();
 
         return client.generate(modelName, question)
+                .orTimeout(getTimeoutMs(), TimeUnit.MILLISECONDS)
                 .handle((text, error) -> {
                     long elapsed = System.currentTimeMillis() - start;
                     if (error != null) {
                         Throwable cause = (error instanceof CompletionException
-                                && error.getCause() != null) ? error.getCause() : error;
+                                && error.getCause() != null)
+                                ? error.getCause() : error;
+
+                        if (cause instanceof TimeoutException) {
+                            return LLMResponse.failure(displayName, "Timeout", elapsed);
+                        }
+
+                        if (cause.getMessage() != null
+                                && (cause.getMessage().startsWith("Invalid Ollama response:")
+                                || cause.getMessage().startsWith("Invalid JSON response from Ollama"))) {
+
+                            return new LLMResponse(
+                                    displayName,
+                                    "Invalid response.",
+                                    ResponseState.INVALID_RESPONSE,
+                                    elapsed,
+                                    cause.getMessage());
+                        }
                         return LLMResponse.failure(displayName, cause.getMessage(), elapsed);
                     }
                     return LLMResponse.success(displayName, text, elapsed);
