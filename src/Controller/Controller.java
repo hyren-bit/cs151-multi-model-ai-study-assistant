@@ -12,6 +12,7 @@ public class Controller {
     private Model model;
     private View view;
     private ArrayList<LLMStrategy> strategies;
+    private long currentRequestId = 0;
 
     public Controller(Model model, View view, ArrayList<LLMStrategy> strategies) {
         this.model = model;
@@ -38,6 +39,7 @@ public class Controller {
             return;
         }
 
+        long requestId = ++currentRequestId;
         ArrayList<String> modelNames = new ArrayList<String>();
         for (int i = 0; i < strategies.size(); i++) {
             modelNames.add(strategies.get(i).getDisplayName());
@@ -52,7 +54,9 @@ public class Controller {
             strategy.generate(question).thenAccept(response -> {
                 if (response != null) {
                     SwingUtilities.invokeLater(() -> {
-                        model.updateResponse(displayName, response);
+                        if (requestId == currentRequestId) {
+                            model.updateResponse(displayName, response);
+                        }
                     });
                 }
             });
