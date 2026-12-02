@@ -20,6 +20,8 @@ The Multi-Model AI Study Assistant is a Java Swing application that allows users
 -        Ollama\
 -        IntelliJ IDEA (recommended)
 
+The pom.xml file defines the Java version (JDK 24), source and test directories, required dependencies (Gson and JUnit 5), and Maven Compiler and Surefire plugins. It enables Maven to automatically download dependencies, compile the application, and execute JUnit tests without manually configuring external libraries.
+
 **4.**       **Installation and Setup**
 
 **4.1.**  **Clone the repository**
