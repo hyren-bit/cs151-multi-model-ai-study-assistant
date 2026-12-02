@@ -9,9 +9,9 @@ import java.util.ArrayList;
 import javax.swing.SwingUtilities;
 
 public class Controller {
-    private Model model;
-    private View view;
-    private ArrayList<LLMStrategy> strategies;
+    private final Model model;
+    private final View view;
+    private final ArrayList<LLMStrategy> strategies;
     private long currentRequestId = 0;
 
     public Controller(Model model, View view, ArrayList<LLMStrategy> strategies) {
@@ -35,7 +35,7 @@ public class Controller {
             question = view.getUserPrompt();
         }
 
-        if (question == null || question.trim().equals("")) {
+        if (question == null || question.trim().isEmpty()) {
             return;
         }
 
