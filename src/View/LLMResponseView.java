@@ -48,6 +48,8 @@ public class LLMResponseView extends JPanel implements ModelObserver {
         c.gridy = 1;
         c.weighty = 1.0;
         responseText = new JTextArea("");
+        responseText.setLineWrap(true);
+        responseText.setWrapStyleWord(true);
         responseText.setEditable(false);
 
         // put the response text in a scrollPane decorator class
